@@ -37,12 +37,27 @@ jobs:
           EOF
       - name: Build APKs
         run: make android-apk-release
-      - uses: actions/upload-artifact@v4
+      # Publish one ABI-specific APK per artifact. APKs are already compressed, and keeping
+      # the copies made by Fastforge or an all-ABI universal APK would multiply download size.
+      - name: Upload Android arm64 APK
+        uses: actions/upload-artifact@v4
         with:
-          name: frostline-android-apks
-          path: |
-            dist/**/*.apk
-            build/app/outputs/flutter-apk/*.apk
+          name: frostline-android-arm64
+          path: build/app/outputs/flutter-apk/*arm64-v8a*.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload Android armv7 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: frostline-android-armv7
+          path: build/app/outputs/flutter-apk/*armeabi-v7a*.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload Android x86_64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: frostline-android-x86_64
+          path: build/app/outputs/flutter-apk/*x86_64*.apk
           if-no-files-found: error
           retention-days: 30
 
