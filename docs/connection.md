@@ -5,6 +5,11 @@ the connection (a VPN service, a tunnel, an engine process or a privileged servi
 core's status until it is connected or has failed. Disconnecting stops it. The UI shows only what the
 status stream says.
 
+The home page presents that stream in Frostline's own connection dashboard: a red/ice status banner,
+the one-tap connection control, the active profile and server delay, plus live traffic diagnostics.
+The dashboard is presentation only; every connect and disconnect action still goes through
+`ConnectionNotifier.toggleConnection()`.
+
 ## Files
 
 | File | What it holds |
@@ -14,6 +19,8 @@ status stream says.
 | `lib/features/connection/model/connection_status.dart` | `ConnectionStatus`: `Disconnected(failure)`, `Connecting`, `Connected`, `Disconnecting`, … |
 | `lib/features/connection/model/connection_failure.dart` | `ConnectionFailure` and `present(t)`, the text the user reads |
 | `lib/features/connection/model/startup_connection.dart` | the retry policy at startup and after a lost desktop service |
+| `lib/features/home/widget/home_page.dart` | Frostline's connection dashboard and active-profile selector |
+| `lib/features/home/widget/connection_button.dart` | connection control, status presentation, and kill-switch hold behavior |
 | `lib/hiddifycore/hiddify_core_service.dart` | `start`, `stop`, `reload`, `restart`, `watchStatus` |
 | `lib/singbox/model/core_status.dart` | `CoreStatus`, `CoreAlert` |
 

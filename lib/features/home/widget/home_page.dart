@@ -1,9 +1,9 @@
-import 'package:dartx/dartx.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/app_info/app_info_provider.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
+import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/widget/connection_button.dart';
 import 'package:hiddify/features/home/widget/local_proxy_hint.dart';
@@ -11,11 +11,12 @@ import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/widget/profile_tile.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_card.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_delay_indicator.dart';
-import 'package:hiddify/gen/assets.gen.dart';
+import 'package:hiddify/features/stats/widget/side_bar_stats_overview.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sliver_tools/sliver_tools.dart';
 
+/// Frostline's connection dashboard: a clean status, a one-tap tunnel control, then the active
+/// server and live diagnostics. The control still follows the core's connection stream.
 class HomePage extends HookConsumerWidget {
   const HomePage({super.key});
 
@@ -23,33 +24,26 @@ class HomePage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final t = ref.watch(translationsProvider).requireValue;
-    // final hasAnyProfile = ref.watch(hasAnyProfileProvider);
     final activeProfile = ref.watch(activeProfileProvider);
+    final connection = ref.watch(connectionNotifierProvider);
+    final hasProfiles = ref.watch(hasAnyProfileProvider).value ?? false;
+    final serviceRunning = ref.watch(serviceRunningProvider);
+
+    final current = connection.asData?.value;
+    final failed = connection.hasError || (current is Disconnected && current.connectionFailure != null);
+    final connected = current?.isRunning ?? false;
+    final statusColor = failed
+        ? theme.colorScheme.error
+        : connected
+        ? theme.colorScheme.primary
+        : theme.colorScheme.secondary;
+    final statusLabel = current?.present(t) ?? (failed ? t.connection.failed : t.connection.tapToConnect);
 
     return Scaffold(
       appBar: AppBar(
-        // leading: (RootScaffold.stateKey.currentState?.hasDrawer ?? false) && showDrawerButton(context)
-        //     ? DrawerButton(
-        //         onPressed: () {
-        //           RootScaffold.stateKey.currentState?.openDrawer();
-        //         },
-        //       )
-        //     : null,
         title: const HomeTitle(),
         actions: [
-          // IconButton(
-          //     onPressed: () => const QuickSettingsRoute().push(context),
-          //     icon: const Icon(Icons.tune_rounded),
-          //     material: (context, platform) => MaterialIconButtonData(
-          //           tooltip: t.config.quickSettings,
-          //         )),
-          // IconButton(
-          //     onPressed: () => const AddProfileRoute().push(context),
-          //     icon: const Icon(Icons.add_circle_rounded),
-          //     material: (context, platform) => MaterialIconButtonData(
-          //           tooltip: t.profile.add.buttonText,
-          //         )),
-          if (ref.watch(serviceRunningProvider))
+          if (serviceRunning)
             IconButton(
               tooltip: t.pages.connections.title,
               icon: const Icon(Icons.swap_vert_rounded),
@@ -64,169 +58,193 @@ class HomePage extends HookConsumerWidget {
             key: const ValueKey("profile_add_button"),
             label: t.pages.profiles.add,
             child: IconButton(
-              icon: Icon(Icons.add_rounded, color: theme.colorScheme.primary),
+              tooltip: t.pages.profiles.add,
+              icon: const Icon(Icons.add_rounded),
               onPressed: () => ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(),
             ),
           ),
           const Gap(8),
         ],
       ),
-      // The sky and the map are drawn once into their own layer: a ripple or a label changing on
-      // the page no longer redraws the whole map image under it.
       body: Stack(
         fit: StackFit.expand,
         children: [
-          RepaintBoundary(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                // A sky behind the connect button, as at an eclipse: in dark mode a touch lighter round
-                // the button, fading to the theme's own dark; in light mode brightest there, a touch
-                // darker towards the edges. Both barely there, centred on where the button sits.
-                gradient: theme.brightness == Brightness.dark
-                    ? RadialGradient(
-                        center: const Alignment(0, -.15),
-                        radius: .85,
-                        colors: [
-                          Colors.white.withValues(alpha: .045),
-                          Colors.white.withValues(alpha: .015),
-                          Colors.white.withValues(alpha: 0),
-                        ],
-                        stops: const [0, .45, 1],
-                      )
-                    // one smooth fall from the centre: the dark band that followed the light one drew a
-                    // visible ring round the button, sharpest where the renderer does not dither
-                    : RadialGradient(
-                        center: const Alignment(0, -.15),
-                        radius: 1.1,
-                        colors: [
-                          Colors.white.withValues(alpha: .4),
-                          Colors.white.withValues(alpha: .12),
-                          Colors.white.withValues(alpha: 0),
-                        ],
-                        stops: const [0, .45, 1],
+          const _FrostlineBackdrop(),
+          SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+                  child: ListView(
+                    physics: const ClampingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 96),
+                    children: [
+                      _StatusBanner(label: statusLabel, color: statusColor, connected: connected),
+                      const Gap(16),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerLow.withValues(alpha: .82),
+                          borderRadius: BorderRadius.circular(32),
+                          border: Border.all(color: theme.colorScheme.primary.withValues(alpha: .24)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: theme.colorScheme.primary.withValues(alpha: .10),
+                              blurRadius: 36,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                        padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
+                        child: const Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [ConnectionButton(), Gap(6), ActiveProxyDelayIndicator()],
+                        ),
                       ),
-                image: DecorationImage(
-                  image: const AssetImage('assets/images/world_map.png'), // Replace with your image path
-                  fit: BoxFit.cover,
-                  opacity: 0.09,
-                  colorFilter: theme.brightness == Brightness.dark
-                      ? ColorFilter.mode(Colors.white.withValues(alpha: .15), BlendMode.srcIn) //
-                      : ColorFilter.mode(
-                          Colors.grey.withValues(alpha: 1),
-                          BlendMode.srcATop,
-                        ), // Apply white tint in dark mode
+                      const Gap(14),
+                      switch (activeProfile) {
+                        AsyncData(value: final profile?) => ProfileTile(
+                          profile: profile,
+                          isMain: true,
+                          margin: EdgeInsets.zero,
+                        ),
+                        AsyncData(value: null) => _AddProfileCard(
+                          label: t.pages.profiles.add,
+                          onTap: () => ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(),
+                        ),
+                        _ => const SizedBox.shrink(),
+                      },
+                      const Gap(12),
+                      const ActiveProxyFooter(),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: const SideBarStatsOverview(),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-          // Wide layouts have no bottom navigation bar, so the body reaches the system bar. The
-          // content and the tabs keep clear of the gesture/navigation bar (a tablet, a desktop
-          // window) while the sky and the map behind them still reach the edge. On phones the
-          // shell's navigation bar already removes the bottom padding, so this adds nothing there.
-          SafeArea(
-            top: false,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: 600, // Set the maximum width here
+          if (hasProfiles)
+            Positioned(
+              right: 12,
+              left: 12,
+              bottom: 4,
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    const Flexible(child: LocalProxyHint()),
+                    _QuickSettingsButton(
+                      label: t.pages.home.quickSettings,
+                      onTap: () => ref.read(bottomSheetsNotifierProvider.notifier).showQuickSettings(),
                     ),
-                    // The page does not move under the finger: no bounce (iOS) or stretch (Android) when it
-                    // fits the screen. It still scrolls, without them, when it does not (a small screen or a
-                    // large font).
-                    child: ScrollConfiguration(
-                      behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-                      child: CustomScrollView(
-                        physics: const ClampingScrollPhysics(),
-                        slivers: [
-                          // switch (activeProfile) {
-                          // AsyncData(value: final profile?) =>
-                          MultiSliver(
-                            children: [
-                              // const Gap(100),
-                              switch (activeProfile) {
-                                AsyncData(value: final profile?) => ProfileTile(
-                                  profile: profile,
-                                  isMain: true,
-                                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                ),
-                                _ => const Text(""),
-                              },
-                              const SliverFillRemaining(
-                                hasScrollBody: false,
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [ConnectionButton(), ActiveProxyDelayIndicator()],
-                                      ),
-                                    ),
-                                    ActiveProxyFooter(),
-                                    Gap(32),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          // AsyncData() => switch (hasAnyProfile) {
-                          //     AsyncData(value: true) => const EmptyActiveProfileHomeBody(),
-                          //     _ => const EmptyProfilesHomeBody(),
-                          //   },
-                          // AsyncError(:final error) => SliverErrorBodyPlaceholder(t.presentShortError(error)),
-                          // _ => const SliverToBoxAdapter(),
-                          // },
-                        ],
-                      ),
-                    ),
-                  ),
+                  ],
                 ),
-                if (ref.watch(hasAnyProfileProvider).value ?? false)
-                  Positioned(
-                    right: 0,
-                    left: 0,
-                    bottom: 0,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      // tabs of either height stand on the bottom edge
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        // in proxy mode, a smaller tab beside this one on how to point apps at the proxy
-                        const Flexible(child: LocalProxyHint()),
-                        Material(
-                          color: theme.colorScheme.primaryContainer,
-                          borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(16),
-                            topRight: Radius.circular(16),
-                          ),
-                          child: InkWell(
-                            borderRadius: const BorderRadius.only(
-                              topLeft: Radius.circular(16),
-                              topRight: Radius.circular(16),
-                            ),
-                            onTap: () => ref.read(bottomSheetsNotifierProvider.notifier).showQuickSettings(),
-                            child: Container(
-                              height: 32,
-                              padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(t.pages.home.quickSettings),
-                                  const Gap(4),
-                                  const Icon(Icons.arrow_drop_up_rounded, size: 16),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FrostlineBackdrop extends StatelessWidget {
+  const _FrostlineBackdrop();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [colors.surface, Color.lerp(colors.surface, colors.primary, .075)!, colors.surface],
+            ),
+          ),
+        ),
+        Positioned(
+          top: -150,
+          right: -120,
+          child: _ColorHalo(color: colors.primary),
+        ),
+        Positioned(
+          bottom: -180,
+          left: -150,
+          child: _ColorHalo(color: colors.error),
+        ),
+      ],
+    );
+  }
+}
+
+class _ColorHalo extends StatelessWidget {
+  const _ColorHalo({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: SizedBox.square(
+      dimension: 360,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [color.withValues(alpha: .18), color.withValues(alpha: .045), color.withValues(alpha: 0)],
+            stops: const [0, .48, 1],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _StatusBanner extends StatelessWidget {
+  const _StatusBanner({required this.label, required this.color, required this.connected});
+
+  final String label;
+  final Color color;
+  final bool connected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow.withValues(alpha: .76),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: color.withValues(alpha: .32)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(color: color.withValues(alpha: .13), borderRadius: BorderRadius.circular(15)),
+            child: Icon(connected ? Icons.shield_rounded : Icons.shield_outlined, color: color),
+          ),
+          const Gap(12),
+          Expanded(
+            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
+          ),
+          const Gap(8),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              boxShadow: [BoxShadow(color: color.withValues(alpha: .75), blurRadius: 9)],
             ),
           ),
         ],
@@ -235,27 +253,92 @@ class HomePage extends HookConsumerWidget {
   }
 }
 
-/// The logo, the app's name and its version, at the top of the home page.
+class _AddProfileCard extends StatelessWidget {
+  const _AddProfileCard({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+          child: Row(
+            children: [
+              Icon(Icons.add_link_rounded, color: colors.primary),
+              const Gap(12),
+              Expanded(child: Text(label, style: Theme.of(context).textTheme.titleMedium)),
+              Icon(Icons.arrow_forward_ios_rounded, size: 16, color: colors.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickSettingsButton extends StatelessWidget {
+  const _QuickSettingsButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainerHigh,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 13, 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.tune_rounded, size: 17, color: colors.primary),
+              const Gap(8),
+              Text(label, style: Theme.of(context).textTheme.labelLarge),
+              const Gap(4),
+              const Icon(Icons.keyboard_arrow_up_rounded, size: 18),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The dragon mark and product name shown in the app bar.
 class HomeTitle extends ConsumerWidget {
   const HomeTitle({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
+    final colors = Theme.of(context).colorScheme;
     return Row(
       children: [
-        // Both sides: bootstrap precaches the SVG (#2800), but when that fails or times out it is
-        // decoded after the first frame, and until then flutter_svg lays out an empty box of the
-        // given size. With the height alone that box had no width, so the title moved right when
-        // the logo arrived (#2789).
-        Image.asset('assets/images/frostline-logo.png', width: 24, height: 24),
-        const Gap(8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.asset('assets/images/frostline-logo.png', width: 32, height: 32),
+        ),
+        const Gap(10),
         Text.rich(
           TextSpan(
             children: [
-              TextSpan(text: t.common.appTitle),
-              const TextSpan(text: " "),
-              const WidgetSpan(child: AppVersionLabel(), alignment: PlaceholderAlignment.middle),
+              TextSpan(
+                text: t.common.appTitle,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: .2),
+              ),
+              const TextSpan(text: "  "),
+              WidgetSpan(child: AppVersionLabel(color: colors.primary), alignment: PlaceholderAlignment.middle),
             ],
           ),
         ),
@@ -265,26 +348,26 @@ class HomeTitle extends ConsumerWidget {
 }
 
 class AppVersionLabel extends HookConsumerWidget {
-  const AppVersionLabel({super.key});
+  const AppVersionLabel({super.key, required this.color});
+
+  final Color color;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
-    final theme = Theme.of(context);
-
     final version = ref.watch(appInfoProvider).requireValue.presentVersion;
-    if (version.isBlank) return const SizedBox();
+    if (version.isEmpty) return const SizedBox.shrink();
 
     return Semantics(
       label: t.common.version,
       button: false,
       child: Container(
-        decoration: BoxDecoration(color: theme.colorScheme.secondaryContainer, borderRadius: BorderRadius.circular(4)),
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+        decoration: BoxDecoration(color: color.withValues(alpha: .14), borderRadius: BorderRadius.circular(8)),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         child: Text(
           version,
           textDirection: TextDirection.ltr,
-          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSecondaryContainer),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w700),
         ),
       ),
     );

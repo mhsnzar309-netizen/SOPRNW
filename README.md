@@ -5,7 +5,7 @@
 ## قابلیت‌ها
 
 - واردکردن لینک، QR، فایل کانفیگ و اشتراک سرور؛ به‌روزرسانی اشتراک و انتخاب سرور
-- پشتیبانی هسته از پروفایل‌های Xray مانند VLESS، VMess، Trojan و Shadowsocks و همچنین WireGuard و پروتکل‌های سازگار با sing-box
+- پروتکل‌های هستهٔ sing-box شامل VLESS، VMess، Trojan، Shadowsocks (`ss://`)، Hysteria/Hysteria2، TUIC، AnyTLS، Juicity، ShadowTLS/ShadowQUIC، SOCKS، HTTP، SSH، WireGuard/AmneziaWG، OpenVPN، OpenConnect، IKEv2، WARP، Tailscale، MASQUE و تونل‌های DNS
 - تونل کامل دستگاه و قواعد مسیریابی؛ انتخاب برنامه‌های عبوری از تونل در Android (Split tunneling)
 - نمایش اتصال، تأخیر، ترافیک، لاگ و گروه‌های انتخاب سرور
 - رابط فارسی و انگلیسی، تم آبی یخی و تم قرمز، همراه با نشان اژدهای آبی‌ـقرمز

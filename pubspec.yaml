@@ -169,7 +169,6 @@ flutter:
   assets:
     # - assets/core/geoip.db
     # - assets/core/geosite.db
-    - assets/images/logo.svg
     - assets/images/frostline-logo.png
     # Iran's lion and sun flag, which world_flags doesn't have
     - assets/images/ir_shir.svg
@@ -187,8 +186,6 @@ flutter:
     - assets/images/tray_icon_disconnected.png
     - assets/images/connect_norouz.PNG
     - assets/images/disconnect_norouz.PNG
-    - assets/images/world_map.png
-    - assets/images/source/ic_launcher_border.png
     # the config editor's schema and field docs (make config-editor-assets)
     - assets/config_editor/config_schema.json
     - assets/config_editor/config_field_docs.json
