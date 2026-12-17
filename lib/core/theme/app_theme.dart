@@ -71,7 +71,6 @@ class AppTheme {
         color: scheme.surfaceContainer,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
           side: BorderSide(color: scheme.outlineVariant.withValues(alpha: .7)),
@@ -126,7 +125,10 @@ class AppTheme {
       AppThemeMode.black => true,
     };
     final def = CupertinoThemeData(brightness: isDark ? Brightness.dark : Brightness.light);
-    TextStyle withFonts(TextStyle style) => style.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback);
+    TextStyle withFonts(TextStyle style) => style.copyWith(
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+    );
     final defaultMaterialTheme = isDark ? darkTheme(darkColorScheme) : lightTheme(lightColorScheme);
     return MaterialBasedCupertinoThemeData(
       materialTheme: defaultMaterialTheme.copyWith(
