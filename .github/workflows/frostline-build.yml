@@ -37,6 +37,22 @@ jobs:
           EOF
       - name: Build APKs
         run: make android-apk-release
+      - name: Verify Android APK sizes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          apks = sorted(Path("build/app/outputs/flutter-apk").glob("*.apk"))
+          if len(apks) != 3:
+              raise SystemExit(f"Expected 3 ABI-specific APKs, found {len(apks)}")
+
+          limit = 200_000_000
+          for apk in apks:
+              size = apk.stat().st_size
+              print(f"{apk.name}: {size / 1_000_000:.1f} MB ({size:,} bytes)")
+              if size >= limit:
+                  raise SystemExit(f"{apk.name} must be smaller than 200 MB")
       # Publish one ABI-specific APK per artifact. APKs are already compressed, and keeping
       # the copies made by Fastforge or an all-ABI universal APK would multiply download size.
       - name: Upload Android arm64 APK
