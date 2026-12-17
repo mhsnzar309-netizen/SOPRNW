@@ -16,8 +16,8 @@ jobs:
     env:
       CHANNEL: prod
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -37,7 +37,7 @@ jobs:
           EOF
       - name: Build APKs
         run: make android-apk-release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: frostline-android-apks
           path: |
@@ -53,7 +53,7 @@ jobs:
     env:
       CHANNEL: prod
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-flutter
         with:
           platform: windows
@@ -65,7 +65,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath dist/frostline-windows-x64.zip -Force
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: frostline-windows-x64
           path: dist/frostline-windows-x64.zip
