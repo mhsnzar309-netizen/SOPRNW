@@ -1,0 +1,108 @@
+# Platforms
+
+The Dart code is the same everywhere; what differs is where the core that holds the connection
+runs, how it is started, and who reports its status. Each platform has its own `CoreInterface` in
+`lib/hiddifycore/core_interface/` ([core-link.md](core-link.md)) and its own native code.
+
+| Platform | Front core (parse, settings) | Connection |
+|---|---|---|
+| Android | in the app process, port 17078 (`MethodHandler.kt` `setup`) | `BoxService` in `VPNService` or `ProxyService`, same process, port 17079 |
+| iOS | in the app, port 17078 | the `HiddifyPacketTunnel` Network Extension, port 17079 |
+| macOS | a helper process (`Hiddify Core.app`) or the dylib, port 17080 | a system extension (Developer ID), an app extension (App Store) or a root tunnel service (unsigned builds) |
+| Windows, Linux | the FFI library in the app, port 17078 | proxy modes: an engine process on 17079; VPN: the privileged `HiddifyAdminBG` service on 18020; AppImage VPN: a root service on 18021 |
+
+These are the usual ports; one another program holds is replaced by a free one ([core-link.md](core-link.md)).
+
+## Android
+
+- Native code: `android/app/src/main/kotlin/com/hiddify/hiddify/`.
+- Channels: `com.hiddify.app/method` (`setup`, `start`, `stop`, `restart`,
+  `get_grpc_server_public_key`), the event channels `com.hiddify.app/service.status` and
+  `service.alerts`, and `com.hiddify.app/platform` (installed apps, battery optimization, TV, …).
+- Start: the method handler stores the paths, `MainActivity` asks for the VPN (and notification)
+  permission, the foreground service starts, `BoxService` sets up the background core, and Dart
+  then sends `Start` over gRPC.
+- The Quick Settings tile (`bg/TileService.kt`), shortcuts and always-on start the core natively with
+  the last start request; Dart is not involved.
+- The status goes from `BoxService` through AIDL (`IServiceCallback`) to `MainActivity` and the event
+  channels. Alerts cross AIDL as enum ordinals: never reorder `constant/Alert.kt`.
+- Per-app proxy: `VPNService` reads the `per_app_proxy_*` preferences itself.
+- The kill switch is the app's own blocking TUN (`bg/KillSwitch.kt`), not the system's.
+- Android has no `reset`, `set_kill_switch`, `set_always_on` or `setup_vpn`; those are iOS methods.
+
+## iOS
+
+- `ios/Runner/` (app, `Handlers/`, `VPN/VPNManager.swift`), `ios/HiddifyPacketTunnel/` (the
+  extension), `ios/Shared/`, `ios/HiddifyWidget/`. Channel names come from `SERVICE_IDENTIFIER` in
+  `ios/Base.xcconfig`.
+- The extension starts its own core when iOS starts it (On-Demand, Settings, the widget); otherwise
+  it waits for the app's `Start`.
+- The widget extension (`ios/HiddifyWidget/HiddifyWidget.swift`) starts and stops the saved VPN
+  profile itself through `WidgetVPN`: the home screen widget's Hi button (`ToggleVPNIntent`, iOS 17)
+  and the Control Center toggle `HiddifyControl` (`SetVPNIntent`, iOS 18). Both need the VPN profile
+  the app makes at its first connection; until then they do nothing. `WidgetShared.reload` refreshes
+  the widget and the toggle whenever the app or the tunnel writes its status. CI checks that both
+  intents are in the extension's App Intents metadata (`verify_ios_widget_intents.py`).
+- `VPNManager` owns the VPN profile: the kill switch is `includeAllNetworks`, always-on is On-Demand.
+- The extension has a tight memory limit. The app closes its front core when it goes to the
+  background (`closeFront`) and sets it up again on return; do not open extra channels to the
+  extension.
+
+## macOS
+
+- `macos/Runner/SystemExtensionController.swift`, `AdminBgServiceController.swift`,
+  `macos/HiddifyPacketTunnel/`, `macos/scripts/`, and the xcconfig files in `macos/Runner/Configs/`
+  that choose the VPN engine.
+- Channel `com.hiddify.app/macos-vpn` and the event channel `macos-vpn-status`; Dart attaches
+  `bgClient` to the port and secret that event gives once connected.
+- A system extension activates only from `/Applications`. `make macos-run-dev` installs a dev build
+  there. Debug builds use the tunnel service.
+- A Network Extension VPN survives the app's exit (`persistsAfterAppExit`).
+
+## Windows and Linux
+
+- The UI never runs elevated. VPN mode goes through the privileged service: the app asks the core
+  `NeedAdminBgService`, then streams `EnsureAdminBgService`, which installs or starts it with one
+  admin prompt (`_prepareAdminBgService`, `CoreInterfaceDesktopTun._ensureAdminBgAndAttach`).
+- The root service cannot set the user's system proxy; the app's own core does it
+  (`_applyServiceSystemProxy`) and must restore it on stop, service loss and engine crash.
+- The kill switch is a firewall rule held by the service; `killSwitchFirewallReconcilerProvider`
+  releases a leftover one.
+- Windows: `windows/runner/` (single instance, the `desktop_status`, `session` and `hotkeys` channels),
+  `windows/launcher/` (the portable launcher), `windows/packaging/` (Inno, MSIX); see also
+  [windows-code-signing.md](windows-code-signing.md) and [microsoft-store.md](microsoft-store.md).
+  The Visual C++ runtime (`msvcp140.dll`, `vcruntime140*.dll`) ships next to `Hiddify.exe`, copied
+  by `include(InstallRequiredSystemLibraries)` in `windows/CMakeLists.txt` from the compiler that
+  built the app. Never bundle a fixed copy (a plugin such as `vclibs`): code built with MSVC 14.40 or
+  later crashes on its first `std::mutex` lock with an older `msvcp140.dll`, which Windows loads from
+  the app's folder before the system's.
+- Linux: `linux/` (GTK runner, the `hotkeys` channel on X11, packaging). An AppImage cannot install a service, so
+  `AppImageService` runs a root `core-service` with pkexec while the app runs.
+  `linux/packaging/appimage/repackage.sh` writes the `X-AppImage-*` keys into the image's
+  `hiddify.desktop` and the update information
+  `gh-releases-zsync|hiddify|hiddify-app|latest|Hiddify-Linux-<x64|arm64>.AppImage.zsync`;
+  `build-linux.yml` makes that `.zsync` after renaming the image, and the release attaches it.
+  `latest` is the newest full (not pre-) release, so AppImageUpdate offers stable versions only.
+
+## Desktop window: tray, Dock and taskbar
+
+- Hiding the window (close to tray, silent start) goes through `WindowNotifier.hide`, and every way
+  back through `WindowNotifier.show`. On macOS `hide` normally removes the Dock icon
+  (`setSkipTaskbar(true)`), so the app lives in the menu bar.
+- The setting "Keep in the Dock / taskbar" (`Preferences.keepInDock`, key `keep_in_dock`, off by
+  default) keeps the icon: macOS only orders the window out and keeps the Dock icon, and a click on
+  it reopens the window (`AppDelegate.applicationShouldHandleReopen`). Windows and Linux minimize
+  instead of hiding, since a hidden window has no taskbar button; `show` restores a minimized
+  window and `showOrHide` treats a minimized window as hidden.
+- The app does not pin itself. Windows forbids it, and macOS and most Linux desktops have no
+  supported way; the user pins with the system's own menu.
+
+## Rules
+
+- A behaviour that differs by platform goes in that platform's `CoreInterface` or native code, not
+  in `if (Platform.isX)` branches spread through features. `lib/utils/platform_utils.dart` has the
+  checks for the rest.
+- Channel names, status strings, `CoreAlert` names, preference keys read natively and ports must
+  match between Dart, Kotlin, Swift and Go.
+- A platform change is verified on that platform, and on Android plus one desktop platform when it
+  touches shared code.

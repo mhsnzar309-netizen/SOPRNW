@@ -1,0 +1,76 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:hiddify/core/theme/app_accent.dart';
+import 'package:hiddify/core/theme/app_theme_mode.dart';
+import 'package:hiddify/core/theme/theme_extensions.dart';
+import 'package:hiddify/gen/fonts.gen.dart';
+import 'package:material_ui/material_ui.dart';
+
+class AppTheme {
+  AppTheme(this.mode, this.fontFamily, [this.accent = AppAccent.ice]);
+  final AppThemeMode mode;
+  final String? fontFamily;
+  final AppAccent accent;
+
+  /// Fonts tried, before the system's, for what a style's own font has no glyph for: the app's font,
+  /// so Persian in a text with another font (monospace) is still Shabnam, then the flag font, so a
+  /// flag emoji is the same on every platform and Iran's is the lion and sun. Its line box fits in
+  /// the app font's: a flag does not make a line taller.
+  static const fontFamilyFallback = [FontFamily.hiddify, FontFamily.emoji];
+
+  ThemeData lightTheme([ColorScheme? _]) {
+    final ColorScheme scheme = ColorScheme.fromSeed(seedColor: accent.seedColor);
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+      extensions: const <ThemeExtension<dynamic>>{ConnectionButtonTheme.light},
+    );
+  }
+
+  ThemeData darkTheme([ColorScheme? _]) {
+    final ColorScheme scheme = ColorScheme.fromSeed(seedColor: accent.seedColor, brightness: Brightness.dark);
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: mode.trueBlack ? Colors.black : scheme.surface,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+      extensions: const <ThemeExtension<dynamic>>{ConnectionButtonTheme.light},
+    );
+  }
+
+  CupertinoThemeData cupertinoThemeData(bool sysDark, ColorScheme? lightColorScheme, ColorScheme? darkColorScheme) {
+    final bool isDark = switch (mode) {
+      AppThemeMode.system => sysDark,
+      AppThemeMode.light => false,
+      AppThemeMode.dark => true,
+      AppThemeMode.black => true,
+    };
+    final def = CupertinoThemeData(brightness: isDark ? Brightness.dark : Brightness.light);
+    // final def = CupertinoThemeData(brightness: Brightness.dark);
+
+    // return def;
+    TextStyle withFonts(TextStyle style) =>
+        style.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback);
+    final defaultMaterialTheme = isDark ? darkTheme(darkColorScheme) : lightTheme(lightColorScheme);
+    return MaterialBasedCupertinoThemeData(
+      materialTheme: defaultMaterialTheme.copyWith(
+        cupertinoOverrideTheme: def.copyWith(
+          textTheme: CupertinoTextThemeData(
+            textStyle: withFonts(def.textTheme.textStyle),
+            actionTextStyle: withFonts(def.textTheme.actionTextStyle),
+            navActionTextStyle: withFonts(def.textTheme.navActionTextStyle),
+            navTitleTextStyle: withFonts(def.textTheme.navTitleTextStyle),
+            navLargeTitleTextStyle: withFonts(def.textTheme.navLargeTitleTextStyle),
+            pickerTextStyle: withFonts(def.textTheme.pickerTextStyle),
+            dateTimePickerTextStyle: withFonts(def.textTheme.dateTimePickerTextStyle),
+            tabLabelTextStyle: withFonts(def.textTheme.tabLabelTextStyle),
+          ).copyWith(),
+          barBackgroundColor: def.barBackgroundColor,
+          scaffoldBackgroundColor: def.scaffoldBackgroundColor,
+        ),
+      ),
+    );
+  }
+}
