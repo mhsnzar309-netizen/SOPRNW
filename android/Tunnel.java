@@ -27,6 +27,7 @@ public class Tunnel extends VpnService {
                 .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Mobile.class),PendingIntent.FLAG_IMMUTABLE))
                 .build());
             relay=new Relay(i.getStringExtra("profile"));
+            relay.start(true);
             Builder b=new Builder().setSession("Frostline").setBlocking(true).setMtu(1400)
                 .addAddress("10.77.0.1",32).addRoute("0.0.0.0",0).addDnsServer("1.1.1.1");
             b.addDisallowedApplication(getPackageName());

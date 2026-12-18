@@ -34,6 +34,8 @@ public class Desktop {
         }
     }
     void show(){
+        Relay.binary=new java.io.File(System.getProperty("jpackage.app-path","Frostline.exe")).getAbsoluteFile().getParent()+"\\xray.exe";
+        Runtime.getRuntime().addShutdownHook(new Thread(()->{if(relay!=null)relay.close();}));
         JFrame frame=new JFrame("Frostline");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         JPanel panel=new JPanel(new GridLayout(9,1,0,12)){

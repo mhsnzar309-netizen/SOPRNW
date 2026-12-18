@@ -2,157 +2,80 @@ package ice;
 import java.io.*;
 import java.net.*;
 import java.util.*;
-import java.security.*;
-import javax.crypto.*;
-import javax.crypto.spec.*;
-import static java.nio.charset.StandardCharsets.*;
+import java.security.SecureRandom;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 public final class Relay implements Closeable {
-    final String host;
+    public static String binary;
+    final String host,out;
     final int port;
-    final byte[] master;
-    String sni,password;
-    UUID uuid;
-    final SecureRandom random = new SecureRandom();
-    final Set<Socket> sockets = new HashSet<>();
-    volatile ServerSocket server;
-    volatile boolean stopped;
-    public volatile String status = "Ready";
-    public Relay(String link) throws Exception {
-        URI uri = new URI(link.trim());
-        if (uri.getHost()==null ||
-            uri.getPort()<1 || uri.getPort()>65535 || uri.getUserInfo()==null) throw new IOException();
-        host=uri.getHost();
-        port=uri.getPort();
-        String auth=uri.getUserInfo();
-        if(auth.isEmpty())throw new IOException();
-        if("vless".equals(uri.getScheme()) || "trojan".equals(uri.getScheme())){
-            master=null;
-            boolean tls="trojan".equals(uri.getScheme());
-            sni=host;
-            if(uri.getQuery()!=null)for(String pair:uri.getQuery().split("&")){
-                if(pair.startsWith("sni="))sni=pair.substring(4);
-                else if(pair.equals("security=tls"))tls=true;
-                else if(!pair.matches("type=(tcp|raw)|encryption=none|flow=|headerType=none|allowInsecure=0|fp=.*"))
-                    throw new IOException();
-            }
-            if(!tls || sni.isEmpty())throw new IOException();
-            if("vless".equals(uri.getScheme()))uuid=UUID.fromString(auth);
-            else password=auth;
-            return;
-        }
-        if(!"ss".equals(uri.getScheme()) || uri.getQuery()!=null)throw new IOException();
-        if (!auth.contains(":")) auth=new String(Base64.getUrlDecoder().decode(auth),UTF_8);
-        String[] fields=auth.split(":",2);
-        int size="aes-128-gcm".equals(fields[0])?16:"aes-256-gcm".equals(fields[0])?32:0;
-        if(size==0 || fields.length!=2 || fields[1].isEmpty()) throw new IOException();
-        master=new byte[size];
-        MessageDigest hash=MessageDigest.getInstance("MD5");
-        byte[] prev=new byte[0];
-        for(int i=0;i<size;i+=16){
-            hash.update(prev);
-            prev=hash.digest(fields[1].getBytes(UTF_8));
-            System.arraycopy(prev,0,master,i,16);
-        }
+    final SecureRandom random=new SecureRandom();
+    final Set<Socket> sockets=new HashSet<>();
+    final String token=UUID.randomUUID().toString();
+    int local;
+    Process process;
+    volatile String status="Ready";
+    static String q(String s)throws IOException{
+        if(s==null || s.matches("(?s).*\\p{Cntrl}.*"))throw new IOException();
+        return "\""+s.replace("\\","\\\\").replace("\"","\\\"")+"\"";
     }
-    // SIP004 derives independent keys for each direction.
-    final class Frames {
-        final SecretKeySpec key;
-        final byte[] nonce=new byte[12];
-        Frames(byte[] salt) throws Exception {
-            Mac mac=Mac.getInstance("HmacSHA1");
-            mac.init(new SecretKeySpec(salt,"HmacSHA1"));
-            mac.init(new SecretKeySpec(mac.doFinal(master),"HmacSHA1"));
-            ByteArrayOutputStream output=new ByteArrayOutputStream();
-            byte[] block=new byte[0];
-            for(int i=1;output.size()<master.length;i++){
-                mac.update(block);
-                mac.update("ss-subkey".getBytes(US_ASCII));
-                block=mac.doFinal(new byte[]{(byte)i});
-                output.write(block);
-            }
-            key=new SecretKeySpec(Arrays.copyOf(output.toByteArray(),master.length),"AES");
+    public Relay(String line)throws Exception{
+        URI u=new URI(line.trim());
+        host=u.getHost();
+        port=u.getPort();
+        String auth=u.getUserInfo(),proto=u.getScheme();
+        if(host==null || port<1 || port>65535 || auth==null || auth.isEmpty())throw new IOException();
+        Map<String,String> opts=new HashMap<>();
+        if(u.getRawQuery()!=null)for(String pair:u.getRawQuery().split("&")){
+            String[] kv=pair.split("=",2);
+            if(kv.length==2)opts.put(kv[0],URLDecoder.decode(kv[1].replace("+","%2B"),"UTF-8"));
         }
-        byte[] crypt(int mode,byte[] bytes) throws Exception {
-            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(mode,key,new GCMParameterSpec(128,nonce));
-            byte[] result=cipher.doFinal(bytes);
-            for(int i=0;i<12 && ++nonce[i]==0;i++){}
-            return result;
-        }
-        void send(OutputStream out,byte[] data) throws Exception {
-            out.write(crypt(1,new byte[]{(byte)(data.length>>8),(byte)data.length}));
-            out.write(crypt(1,data));
-        }
-        byte[] receive(DataInputStream in) throws Exception {
-            byte[] len=crypt(2,read(in,18));
-            int n=(len[0]&255)*256+(len[1]&255);
-            if(n<1 || n>16383) throw new IOException();
-            return crypt(2,read(in,n+16));
-        }
+        String endpoint="\"address\":"+q(host)+",\"port\":"+port;
+        String settings;
+        if("ss".equals(proto)){
+            if(opts.containsKey("plugin"))throw new IOException();
+            proto="shadowsocks";
+            if(!auth.contains(":"))auth=new String(Base64.getUrlDecoder().decode(auth),UTF_8);
+            String[] a=auth.split(":",2);
+            if(!a[0].matches("aes-(128|256)-gcm|chacha20-ietf-poly1305") || a[1].isEmpty())throw new IOException();
+            settings="\"servers\":[{"+endpoint+",\"method\":"+q(a[0])+",\"password\":"+q(a[1])+"}]";
+        }else if("vless".equals(proto)){
+            settings="\"vnext\":[{"+endpoint+",\"users\":[{\"id\":"+q(UUID.fromString(auth).toString())+",\"encryption\":\"none\",\"flow\":"+q(opts.getOrDefault("flow",""))+"}]}]";
+        }else if("trojan".equals(proto)){
+            settings="\"servers\":[{"+endpoint+",\"password\":"+q(auth)+"}]";
+        }else throw new IOException();
+        String net=opts.getOrDefault("type","tcp"),security=opts.getOrDefault("security",proto.equals("trojan")?"tls":"none");
+        if(!net.matches("tcp|raw|ws|grpc") || !security.matches("none|tls|reality") ||
+            (security.equals("none")&&!proto.equals("shadowsocks")))throw new IOException();
+        String stream="\"network\":"+q(net)+",\"security\":"+q(security);
+        String identity="\"serverName\":"+q(opts.getOrDefault("sni",host))+",\"fingerprint\":"+q(opts.getOrDefault("fp","chrome"));
+        if(security.equals("tls"))stream+=",\"tlsSettings\":{"+identity+"}";
+        if(security.equals("reality"))stream+=",\"realitySettings\":{"+identity+",\"publicKey\":"+q(opts.get("pbk"))+",\"shortId\":"+q(opts.getOrDefault("sid",""))+"}";
+        if(net.equals("ws"))stream+=",\"wsSettings\":{\"path\":"+q(opts.getOrDefault("path","/"))+",\"headers\":{\"Host\":"+q(opts.getOrDefault("host",host))+"}}";
+        if(net.equals("grpc"))stream+=",\"grpcSettings\":{\"serviceName\":"+q(opts.getOrDefault("serviceName",""))+"}";
+        out="{\"protocol\":"+q(proto)+",\"settings\":{"+settings+"},\"streamSettings\":{"+stream+"}}";
     }
-    static byte[] read(DataInputStream in,int n)throws IOException{
-        byte[] data=new byte[n];
-        in.readFully(data);
-        return data;
-    }
-    synchronized boolean track(Socket socket)throws IOException{
-        if(stopped || sockets.size()>=96){socket.close();return false;}
-        return sockets.add(socket);
+    synchronized boolean track(Socket s)throws IOException{
+        if(process==null || !process.isAlive() || sockets.size()>=96){s.close();return false;}
+        return sockets.add(s);
     }
     public synchronized void close(){
-        stopped=true;
-        try{if(server!=null)server.close();}catch(IOException ignored){}
+        if(process!=null)process.destroy();
         for(Socket s:sockets)try{s.close();}catch(IOException ignored){}
         sockets.clear();
     }
-    public synchronized void start()throws IOException{
-        if(stopped)throw new IOException();
-        server=new ServerSocket(10808,16,InetAddress.getByName("127.0.0.1"));
-        status="SOCKS5  ·  127.0.0.1:10808";
+    void start()throws IOException{start(false);}
+    void start(boolean vpn)throws IOException{
+        local=vpn?20000+random.nextInt(30000):10808;
+        String auth=vpn?"\"auth\":\"password\",\"accounts\":[{\"user\":\"ice\",\"pass\":"+q(token)+"}]":"\"auth\":\"noauth\"";
+        String config="{\"log\":{\"loglevel\":\"none\"},\"inbounds\":[{\"listen\":\"127.0.0.1\",\"port\":"+local+",\"protocol\":\"socks\",\"settings\":{"+auth+"}}],\"outbounds\":["+out+"]}";
+        process=new ProcessBuilder(binary,"run","-c","stdin:").redirectErrorStream(true).start();
+        try(OutputStream os=process.getOutputStream()){os.write(config.getBytes(UTF_8));}
+        catch(IOException e){close();throw e;}
+        status=vpn?"Xray":"SOCKS5 • 127.0.0.1:10808";
         new Thread(()->{
-            try{
-                while(!stopped){
-                    Socket socket=server.accept();
-                    if(track(socket))new Thread(()->serve(socket)).start();
-                }
-            }catch(IOException e){if(!stopped){status="Listener failed"; close();}}
+            try{while(process.getInputStream().read()!=-1){} }catch(IOException ignored){}
+            status="Xray stopped";
         }).start();
-    }
-    void serve(Socket client){
-        Socket remote=new Socket();
-        try(Socket local=client;Socket upstream=remote){
-            if(!track(remote))return;
-            local.setSoTimeout(12000);
-            DataInputStream in=new DataInputStream(local.getInputStream());
-            OutputStream out=local.getOutputStream();
-            if(in.readUnsignedByte()!=5)return;
-            boolean ok=false;
-            for(byte b:read(in,in.readUnsignedByte()))if(b==0)ok=true;
-            out.write(new byte[]{5,(byte)(ok?0:255)});
-            int request=in.readInt();
-            if(!ok || request>>>8!=0x050100)return;
-            // destination type is the fourth byte of the request
-            int type=request & 255;
-            ByteArrayOutputStream target=new ByteArrayOutputStream();
-            target.write(type);
-            int n=type==1?4:type==4?16:type==3?in.readUnsignedByte():0;
-            if(n==0)return;
-            if(type==3)target.write(n);
-            target.write(read(in,n+2));
-            Pipe pipe=new Pipe(this,remote,target.toByteArray());
-            local.setSoTimeout(300000);
-            out.write(new byte[]{5,0,0,1,0,0,0,0,0,0});
-            new Thread(()->{
-                try{
-                    byte[] buf=new byte[16383];
-                    int count;
-                    while((count=in.read(buf))!=-1)pipe.send(Arrays.copyOf(buf,count));
-                    remote.shutdownOutput();
-                }catch(Exception e){try{remote.close();}catch(IOException ignored){}}
-            }).start();
-            while(true)out.write(pipe.next());
-        }catch(EOFException ignored){}catch(Exception e){status="Stream failed  ·  :10808";}
-        finally{synchronized(this){sockets.remove(client);sockets.remove(remote);}}
     }
 }
