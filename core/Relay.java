@@ -11,6 +11,8 @@ public final class Relay implements Closeable {
     final String host;
     final int port;
     final byte[] master;
+    String sni,password;
+    UUID uuid;
     final SecureRandom random = new SecureRandom();
     final Set<Socket> sockets = new HashSet<>();
     volatile ServerSocket server;
@@ -18,11 +20,28 @@ public final class Relay implements Closeable {
     public volatile String status = "Ready";
     public Relay(String link) throws Exception {
         URI uri = new URI(link.trim());
-        if (!"ss".equals(uri.getScheme()) || uri.getQuery()!=null || uri.getHost()==null ||
+        if (uri.getHost()==null ||
             uri.getPort()<1 || uri.getPort()>65535 || uri.getUserInfo()==null) throw new IOException();
         host=uri.getHost();
         port=uri.getPort();
         String auth=uri.getUserInfo();
+        if(auth.isEmpty())throw new IOException();
+        if("vless".equals(uri.getScheme()) || "trojan".equals(uri.getScheme())){
+            master=null;
+            boolean tls="trojan".equals(uri.getScheme());
+            sni=host;
+            if(uri.getQuery()!=null)for(String pair:uri.getQuery().split("&")){
+                if(pair.startsWith("sni="))sni=pair.substring(4);
+                else if(pair.equals("security=tls"))tls=true;
+                else if(!pair.matches("type=(tcp|raw)|encryption=none|flow=|headerType=none|allowInsecure=0|fp=.*"))
+                    throw new IOException();
+            }
+            if(!tls || sni.isEmpty())throw new IOException();
+            if("vless".equals(uri.getScheme()))uuid=UUID.fromString(auth);
+            else password=auth;
+            return;
+        }
+        if(!"ss".equals(uri.getScheme()) || uri.getQuery()!=null)throw new IOException();
         if (!auth.contains(":")) auth=new String(Base64.getUrlDecoder().decode(auth),UTF_8);
         String[] fields=auth.split(":",2);
         int size="aes-128-gcm".equals(fields[0])?16:"aes-256-gcm".equals(fields[0])?32:0;
@@ -121,33 +140,18 @@ public final class Relay implements Closeable {
             if(n==0)return;
             if(type==3)target.write(n);
             target.write(read(in,n+2));
-            upstream.connect(new InetSocketAddress(host,port),10000);
-            upstream.setSoTimeout(300000);
+            Pipe pipe=new Pipe(this,remote,target.toByteArray());
             local.setSoTimeout(300000);
-            OutputStream wire=upstream.getOutputStream();
-            byte[] salt=new byte[master.length];
-            random.nextBytes(salt);
-            Frames tx=new Frames(salt);
-            wire.write(salt);
-            tx.send(wire,target.toByteArray());
             out.write(new byte[]{5,0,0,1,0,0,0,0,0,0});
             new Thread(()->{
                 try{
                     byte[] buf=new byte[16383];
                     int count;
-                    while((count=in.read(buf))!=-1)tx.send(wire,Arrays.copyOf(buf,count));
+                    while((count=in.read(buf))!=-1)pipe.send(Arrays.copyOf(buf,count));
                     remote.shutdownOutput();
                 }catch(Exception e){try{remote.close();}catch(IOException ignored){}}
             }).start();
-            DataInputStream reply=new DataInputStream(upstream.getInputStream());
-            byte[] back=read(reply,salt.length);
-            if(Arrays.equals(back,salt))throw new IOException();
-            Frames rx=new Frames(back);
-            while(true){
-                byte[] data=rx.receive(reply);
-                status="Authenticated traffic  ·  :10808";
-                out.write(data);
-            }
+            while(true)out.write(pipe.next());
         }catch(EOFException ignored){}catch(Exception e){status="Stream failed  ·  :10808";}
         finally{synchronized(this){sockets.remove(client);sockets.remove(remote);}}
     }

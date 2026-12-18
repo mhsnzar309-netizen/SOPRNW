@@ -7,7 +7,7 @@ public class Desktop {
     void show(){
         JFrame frame=new JFrame("Frostline");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        JPanel panel=new JPanel(new GridLayout(7,1,0,12));
+        JPanel panel=new JPanel(new GridLayout(9,1,0,12));
         panel.setBorder(BorderFactory.createEmptyBorder(32,44,32,44));
         panel.setBackground(navy);
         ImageIcon logo=new ImageIcon(Desktop.class.getResource("/dragon.png"));
@@ -23,11 +23,47 @@ public class Desktop {
         power.setBackground(ice);
         power.setForeground(navy);
         panel.add(power);
-        JLabel label=new JLabel("Shadowsocks   /   Paste ss:// link",0);
+        JLabel label=new JLabel("SS • VLESS • Trojan   /   Link or subscription",0);
         label.setForeground(Color.WHITE);
         panel.add(label);
         JPasswordField input=new JPasswordField();
         panel.add(input);
+        JButton load=new JButton("Load subscription");
+        panel.add(load);
+        load.addActionListener(event->{
+            String source=new String(input.getPassword()).trim();
+            load.setEnabled(false);
+            new SwingWorker<java.util.List<String>,Void>(){
+                protected java.util.List<String> doInBackground()throws Exception{return Profiles.load(source);}
+                protected void done(){
+                    load.setEnabled(true);
+                    if(relay!=null)return;
+                    try{
+                        java.util.List<String> profiles=get();
+                        JComboBox<String> box=new JComboBox<>();
+                        for(String line:profiles)box.addItem(Profiles.name(line));
+                        if(JOptionPane.showConfirmDialog(frame,box,profiles.size()+" supported servers",JOptionPane.OK_CANCEL_OPTION)==0){
+                            input.setText(profiles.get(box.getSelectedIndex()));
+                            state.setText((String)box.getSelectedItem());
+                        }
+                    }catch(Exception ex){state.setText("Cannot load supported profiles");}
+                }
+            }.execute();
+        });
+        JButton measure=new JButton("TCP latency");
+        panel.add(measure);
+        measure.addActionListener(e->{
+            if(relay!=null)return;
+            String link=new String(input.getPassword());
+            measure.setEnabled(false);
+            new Thread(()->{
+                String result=Profiles.latency(link);
+                SwingUtilities.invokeLater(()->{
+                    measure.setEnabled(true);
+                    if(relay==null)state.setText(result);
+                });
+            }).start();
+        });
         JLabel hint=new JLabel("Apps using SOCKS5  127.0.0.1:10808 only",0);
         hint.setForeground(ice);
         panel.add(hint);
