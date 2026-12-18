@@ -36,9 +36,9 @@ public class Desktop {
     void show(){
         Relay.binary=new java.io.File(System.getProperty("jpackage.app-path","Frostline.exe")).getAbsoluteFile().getParent()+"\\xray.exe";
         Runtime.getRuntime().addShutdownHook(new Thread(()->{if(relay!=null)relay.close();}));
-        JFrame frame=new JFrame("Frostline");
+        JFrame frame=new JFrame("VPN SOPR");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        JPanel panel=new JPanel(new GridLayout(9,1,0,12)){
+        JPanel panel=new JPanel(new GridLayout(8,1,0,10)){
             protected void paintComponent(Graphics g){
                 Graphics2D a=(Graphics2D)g.create();
                 a.setPaint(new GradientPaint(0,0,new Color(tint.getRed()/4,tint.getGreen()/4,tint.getBlue()/4),0,getHeight()/2,navy));
@@ -50,17 +50,41 @@ public class Desktop {
         panel.setBackground(navy);
         ImageIcon logo=new ImageIcon(Desktop.class.getResource("/dragon.png"));
         frame.setIconImage(logo.getImage());
-        JLabel title=new JLabel("   FROSTLINE",new ImageIcon(logo.getImage().getScaledInstance(70,70,4)),0);
+        JLabel title=new JLabel("   VPN SOPR",new ImageIcon(logo.getImage().getScaledInstance(70,70,4)),0);
         title.setForeground(ice);
         title.setFont(new Font("Segoe UI",Font.BOLD,24));
         panel.add(title);
         JLabel state=new JLabel("Offline",0);
         state.setForeground(Color.WHITE);
         panel.add(state);
-        JButton power=new Action("Start proxy");
-        power.setBackground(ice);
-        power.setForeground(navy);
-        panel.add(power);
+        JButton power;
+
+
+        JPanel shell=new JPanel(new BorderLayout());
+        shell.setBackground(navy);
+        Image art=new ImageIcon(Desktop.class.getResource("/aurora.png")).getImage();
+        power=new Action("Start proxy"){
+            protected void paintComponent(Graphics g){
+                Graphics2D a=(Graphics2D)g.create();
+                a.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                a.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                int x=getWidth()/2,y=getHeight()/2;
+                a.drawImage(art,x-y,0,2*y,2*y,this);
+                a.setColor(getText().startsWith("Stop")?tint:navy);
+                a.fillOval(x-46,y-46,92,92);
+                a.setColor(tint);
+                a.setStroke(new BasicStroke(2));
+                a.drawOval(x-46,y-46,92,92);
+                a.setColor(getText().startsWith("Stop")?navy:tint);
+                a.setStroke(new BasicStroke(5,1,1));
+                a.drawArc(x-19,y-18,38,38,130,280);
+                a.drawLine(x,y-23,x,y);
+                a.dispose();
+            }
+        };
+        power.setPreferredSize(new Dimension(300,250));
+        shell.add(power,BorderLayout.NORTH);
+        shell.add(panel);
         JLabel label=new JLabel("SS • VLESS • Trojan   /   Link or subscription",0);
         label.setForeground(Color.WHITE);
         panel.add(label);
@@ -112,7 +136,7 @@ public class Desktop {
         JButton theme=new Action("Ice   /   Ember");
         theme.addActionListener(e->{
             Color accent=title.getForeground().equals(ice)?fire:ice;
-            tint=accent; panel.repaint();
+            tint=accent; shell.repaint();
             title.setForeground(accent);
             hint.setForeground(accent);
         });
@@ -131,9 +155,9 @@ public class Desktop {
             input.setEnabled(relay==null);
         });
         new Timer(500,e->{if(relay!=null)state.setText(relay.status);}).start();
-        frame.setContentPane(panel);
-        frame.setSize(475,790);
-        frame.setMinimumSize(new Dimension(410,510));
+        frame.setContentPane(shell);
+        frame.setSize(475,855);
+        frame.setMinimumSize(new Dimension(410,730));
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
     }
