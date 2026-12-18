@@ -1,5 +1,6 @@
 package ice;
 import android.app.Activity;
+import android.graphics.*;
 import android.content.Intent;
 import android.net.VpnService;
 import android.os.Bundle;
@@ -40,14 +41,68 @@ public class Mobile extends Activity {
         body.addView(view);
         return view;
     }
+    Button theme;
+    ScrollView scroll;
+    GradientDrawable tile(int fill,int edge){
+        GradientDrawable g=new GradientDrawable();
+        g.setCornerRadius(dp(18));
+        g.setColor(fill);
+        g.setStroke(dp(1),edge);
+        return g;
+    }
+    class Dial extends Button {
+        Dial(){super(Mobile.this);setBackground(null);setStateListAnimator(null);}
+        protected void onDraw(Canvas c){
+            float r=getWidth()/2f;
+            c.translate(r,getHeight()/2f);
+            c.scale(r/100,r/100);
+            Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+            pen.setShader(new RadialGradient(0,0,100,new int[]{accent,accent&0x44ffffff,navy},new float[]{0,.65f,1},Shader.TileMode.CLAMP));
+            c.drawCircle(0,0,100,pen);
+            pen.setShader(null);
+            pen.setColor(accent);
+            pen.setStrokeWidth(1);
+            for(int i=0;i<60;i++){
+                pen.setAlpha(i%5==0?220:90);
+                c.drawLine(0,-89,0,i%5==0?-81:-85,pen);
+                c.rotate(6);
+            }
+            pen.setColor(accent);
+            c.drawCircle(0,0,74,pen);
+            pen.setColor(running()||isPressed()?accent:0xff10243d);
+            c.drawCircle(0,0,71,pen);
+            pen.setStyle(Paint.Style.STROKE);
+            pen.setStrokeCap(Paint.Cap.ROUND);
+            pen.setStrokeWidth(6);
+            pen.setColor(running()||isPressed()?navy:accent);
+            c.drawArc(-27,-26,27,28,-52,284,false,pen);
+            c.drawLine(0,-33,0,0,pen);
+        }
+    }
     void paint(){
-        GradientDrawable disc=new GradientDrawable();
-        disc.setShape(GradientDrawable.OVAL);
-        disc.setStroke(dp(6),accent);
-        disc.setColor(!running()?0xff142d47:accent);
-        power.setBackground(disc);
-        power.setTextColor(!running()?accent:navy);
-        power.setText(!running()?"⏻":"■");
+        int glow=accent==0xff69e2ff?0xff113957:0xff491d36;
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{glow,navy,navy}));
+        for(int i=0;i<body.getChildCount();i++){
+            View v=body.getChildAt(i);
+            if(v==power || v==vpn)continue;
+            if(v instanceof Button || v instanceof EditText){
+                TextView t=(TextView)v;
+                boolean main=v instanceof Button && ((Button)v).getText().toString().startsWith("دریافت");
+                t.setBackground(tile(main?accent:0xff122841,main?accent:0xff27415e));
+                t.setTextColor(main?navy:0xffe6f4ff);
+                t.setHintTextColor(0xff9cb4cd);
+                t.setTextSize(15);
+                t.setPadding(dp(14),dp(12),dp(14),dp(12));
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+                lp.topMargin=dp(8);
+                t.setLayoutParams(lp);
+            }
+        }
+        theme.setText(accent==0xff69e2ff?"تم قرمز":"تم یخی");
+        theme.setBackground(tile(glow,accent));
+        theme.setTextColor(accent);
+        vpn.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
+        power.invalidate();
         title.setTextColor(accent);
         input.setEnabled(!running());
         vpn.setEnabled(!running());
@@ -57,25 +112,34 @@ public class Mobile extends Activity {
     public void onCreate(Bundle saved){
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        ScrollView scroll=new ScrollView(this);
+        accent=getPreferences(0).getInt("accent",accent);
+        scroll=new ScrollView(this);
         scroll.setBackgroundColor(navy);
         body=new LinearLayout(this);
         body.setOrientation(1);
         body.setGravity(Gravity.CENTER_HORIZONTAL);
-        body.setPadding(dp(28),dp(54),dp(28),dp(48));
+        body.setPadding(dp(28),dp(38),dp(28),dp(48));
         scroll.addView(body);
         setContentView(scroll);
         ImageView logo=new ImageView(this);
         logo.setImageResource(com.soprnw.ice.R.drawable.dragon);
-        body.addView(logo,dp(88),dp(88));
-        title=label("F R O S T L I N E",21);
-        state=label("خاموش",16);
-        power=new Button(this);
-        power.setTextSize(52);
-        body.addView(power,dp(154),dp(154));
+        LinearLayout bar=new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        body.addView(bar,-1,-2);
+        bar.addView(logo,dp(46),dp(46));
+        title=new TextView(this);
+        title.setText("  FROSTLINE");
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(18);
+        bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        theme=new Button(this);
+        bar.addView(theme);
+        state=label("خاموش",18);
+        power=new Dial();
+        body.addView(power,dp(200),dp(200));
         label("Shadowsocks   ·   VLESS   ·   Trojan",16);
         input=new EditText(this);
-        input.setHint("Link  /  HTTPS subscription");
+        input.setHint("لینک سرور یا اشتراک HTTPS");
         input.setSingleLine();
         input.setInputType(129);
         input.setSaveEnabled(false);
@@ -128,10 +192,7 @@ public class Mobile extends Activity {
         });
         vpn.setChecked(false);
         vpn.setChecked(true);
-        Button theme=new Button(this);
-        theme.setText("آبی یخی   /   قرمز");
-        body.addView(theme);
-        theme.setOnClickListener(v->{accent=accent==0xff69e2ff?0xffff6179:0xff69e2ff;paint();});
+        theme.setOnClickListener(v->{accent=accent==0xff69e2ff?0xffff6179:0xff69e2ff;getPreferences(0).edit().putInt("accent",accent).apply();paint();});
         power.setOnClickListener(v->{
             if(pending)return;
             if(Tunnel.active!=null){

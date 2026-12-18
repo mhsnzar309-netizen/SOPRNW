@@ -4,10 +4,46 @@ import java.awt.*;
 public class Desktop {
     Relay relay;
     Color ice=new Color(0x56dcff),fire=new Color(0xff6278),navy=new Color(0x08162b);
+    Color tint=ice;
+    class Action extends JButton {
+        Action(String text){
+            super(text);
+            setContentAreaFilled(false);
+            setFocusPainted(false);
+            setBorderPainted(false);
+            setFont(new Font("Segoe UI",Font.BOLD,15));
+        }
+        protected void paintComponent(Graphics g){
+            Graphics2D a=(Graphics2D)g.create();
+            a.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+            boolean on=getText().endsWith("proxy");
+            a.setPaint(on?new GradientPaint(0,0,tint,getWidth(),0,tint.brighter()):new Color(0x152941));
+            a.fillRoundRect(0,0,getWidth(),getHeight(),32,32);
+            a.setColor(getModel().isRollover()?tint: new Color(0x32516b));
+            a.drawRoundRect(0,0,getWidth()-1,getHeight()-1,32,32);
+            if(on){
+                a.translate(38,getHeight()/2);
+                a.setColor(navy);
+                a.setStroke(new BasicStroke(3,1,1));
+                a.drawArc(-11,-10,22,22,130,280);
+                a.drawLine(0,-14,0,0);
+            }
+            a.dispose();
+            setForeground(on?navy:Color.WHITE);
+            super.paintComponent(g);
+        }
+    }
     void show(){
         JFrame frame=new JFrame("Frostline");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        JPanel panel=new JPanel(new GridLayout(9,1,0,12));
+        JPanel panel=new JPanel(new GridLayout(9,1,0,12)){
+            protected void paintComponent(Graphics g){
+                Graphics2D a=(Graphics2D)g.create();
+                a.setPaint(new GradientPaint(0,0,new Color(tint.getRed()/4,tint.getGreen()/4,tint.getBlue()/4),0,getHeight()/2,navy));
+                a.fillRect(0,0,getWidth(),getHeight());
+                a.dispose();
+            }
+        };
         panel.setBorder(BorderFactory.createEmptyBorder(32,44,32,44));
         panel.setBackground(navy);
         ImageIcon logo=new ImageIcon(Desktop.class.getResource("/dragon.png"));
@@ -19,7 +55,7 @@ public class Desktop {
         JLabel state=new JLabel("Offline",0);
         state.setForeground(Color.WHITE);
         panel.add(state);
-        JButton power=new JButton("Start proxy");
+        JButton power=new Action("Start proxy");
         power.setBackground(ice);
         power.setForeground(navy);
         panel.add(power);
@@ -27,8 +63,12 @@ public class Desktop {
         label.setForeground(Color.WHITE);
         panel.add(label);
         JPasswordField input=new JPasswordField();
+        input.setBackground(new Color(0x101f35));
+        input.setForeground(Color.WHITE);
+        input.setCaretColor(Color.WHITE);
+        input.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(0x405e78)),BorderFactory.createEmptyBorder(0,15,0,15)));
         panel.add(input);
-        JButton load=new JButton("Load subscription");
+        JButton load=new Action("Load subscription");
         panel.add(load);
         load.addActionListener(event->{
             String source=new String(input.getPassword()).trim();
@@ -50,7 +90,7 @@ public class Desktop {
                 }
             }.execute();
         });
-        JButton measure=new JButton("TCP latency");
+        JButton measure=new Action("TCP latency");
         panel.add(measure);
         measure.addActionListener(e->{
             if(relay!=null)return;
@@ -67,10 +107,10 @@ public class Desktop {
         JLabel hint=new JLabel("Apps using SOCKS5  127.0.0.1:10808 only",0);
         hint.setForeground(ice);
         panel.add(hint);
-        JButton theme=new JButton("Ice   /   Ember");
+        JButton theme=new Action("Ice   /   Ember");
         theme.addActionListener(e->{
             Color accent=title.getForeground().equals(ice)?fire:ice;
-            power.setBackground(accent);
+            tint=accent; panel.repaint();
             title.setForeground(accent);
             hint.setForeground(accent);
         });
@@ -90,7 +130,7 @@ public class Desktop {
         });
         new Timer(500,e->{if(relay!=null)state.setText(relay.status);}).start();
         frame.setContentPane(panel);
-        frame.setSize(475,690);
+        frame.setSize(475,790);
         frame.setMinimumSize(new Dimension(410,510));
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
