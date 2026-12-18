@@ -50,73 +50,78 @@ public class Mobile extends Activity {
         g.setStroke(dp(1),edge);
         return g;
     }
-    class Dial extends Button {
-        Bitmap art=BitmapFactory.decodeResource(getResources(),com.soprnw.ice.R.drawable.aurora);
-        Dial(){super(Mobile.this);setBackground(null);setStateListAnimator(null);}
+    LinearLayout glass;
+    Button load,check,exclude;
+    // The two artwork regions in preview.png share the same 514 x 504 canvas.
+    // Keep platform chrome and the sample status and controls outside this crop.
+    class Hero extends FrameLayout {
+        final Bitmap art=BitmapFactory.decodeResource(getResources(),com.soprnw.ice.R.drawable.aurora);
+        final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        Hero(){super(Mobile.this);setWillNotDraw(false);}
+        protected void onMeasure(int w,int h){
+            int width=MeasureSpec.getSize(w),height=width*504/514;
+            super.onMeasure(w,MeasureSpec.makeMeasureSpec(height,MeasureSpec.EXACTLY));
+            power.measure(MeasureSpec.makeMeasureSpec(width*45/100,MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(width*45/100,MeasureSpec.EXACTLY));
+        }
+        protected void onLayout(boolean changed,int l,int t,int r,int b){
+            super.onLayout(changed,l,t,r,b);
+            int x=getWidth()*243/514,y=getHeight()*322/504,d=power.getMeasuredWidth()/2;
+            power.layout(x-d,y-d,x+d,y+d);
+        }
         protected void onDraw(Canvas c){
-            float r=getWidth()/2f;
-            c.translate(r,getHeight()/2f);
-            c.scale(r/100,r/100);
-            Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
-            if(accent!=0xff69e2ff)pen.setColorFilter(new ColorMatrixColorFilter(new float[]{
-                0,0,1,0,0, 0,.26f,0,0,0, .7f,0,.2f,0,0, 0,0,0,1,0}));
-            pen.setFilterBitmap(true);
-            c.drawBitmap(art,null,new RectF(-100,-100,100,100),pen);
-            pen.setColorFilter(null);
-            pen.setShader(new RadialGradient(0,0,100,new int[]{0,0,navy},new float[]{0,.74f,1},Shader.TileMode.CLAMP));
-            c.drawRect(-100,-100,100,100,pen);
-            c.scale(.44f,.44f);
-            pen.setShader(new RadialGradient(0,0,100,new int[]{accent,accent&0x44ffffff,navy},new float[]{0,.65f,1},Shader.TileMode.CLAMP));
-            c.drawCircle(0,0,100,pen);
-            pen.setShader(null);
-            pen.setColor(accent);
-            pen.setStrokeWidth(1);
-            for(int i=0;i<60;i++){
-                pen.setAlpha(i%5==0?220:90);
-                c.drawLine(0,-89,0,i%5==0?-81:-85,pen);
-                c.rotate(6);
+            int left=accent==0xff69e2ff?175:760;
+            c.drawBitmap(art,new Rect(left,55,left+514,559),new Rect(0,0,getWidth(),getHeight()),ink);
+            if(running() || power.isPressed()){
+                ink.setStyle(Paint.Style.STROKE);
+                ink.setStrokeWidth(dp(3));
+                ink.setColor(pending?Color.WHITE:accent);
+                c.drawCircle(getWidth()*243f/514,getHeight()*322f/504,getWidth()*.222f,ink);
+                ink.setStyle(Paint.Style.FILL);
             }
-            pen.setColor(accent);
-            c.drawCircle(0,0,74,pen);
-            pen.setColor(running()||isPressed()?accent:0xff10243d);
-            c.drawCircle(0,0,71,pen);
-            pen.setStyle(Paint.Style.STROKE);
-            pen.setStrokeCap(Paint.Cap.ROUND);
-            pen.setStrokeWidth(6);
-            pen.setColor(running()||isPressed()?navy:accent);
-            c.drawArc(-27,-26,27,28,-52,284,false,pen);
-            c.drawLine(0,-33,0,0,pen);
         }
     }
+    Hero hero;
     void paint(){
-        int glow=accent==0xff69e2ff?0xff113957:0xff491d36;
-        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{navy,navy,glow}));
-        for(int i=0;i<body.getChildCount();i++){
-            View v=body.getChildAt(i);
-            if(v==power || v==vpn)continue;
-            if(v instanceof Button || v instanceof EditText){
-                TextView t=(TextView)v;
-                boolean main=v instanceof Button && ((Button)v).getText().toString().startsWith("دریافت");
-                t.setBackground(tile(main?accent:0xff122841,main?accent:0xff27415e));
-                t.setTextColor(main?navy:0xffe6f4ff);
-                t.setHintTextColor(0xff9cb4cd);
-                t.setTextSize(15);
-                t.setPadding(dp(14),dp(12),dp(14),dp(12));
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-                lp.topMargin=dp(8);
-                t.setLayoutParams(lp);
-            }
-        }
-        theme.setText(accent==0xff69e2ff?"تم قرمز":"تم یخی");
-        theme.setBackground(tile(glow,accent));
-        theme.setTextColor(accent);
-        vpn.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
-        power.invalidate();
-        title.setTextColor(accent);
+        boolean ice=accent==0xff69e2ff;
+        int color=ice?0xff26edff:0xffff3658;
+        int deep=ice?0xff063145:0xff420e22;
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff030a15,deep,0xff040a12}));
+        GradientDrawable panel=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{deep,0xef060f18,0xff08121c});
+        panel.setCornerRadius(dp(24));
+        panel.setStroke(dp(1),color&0x88ffffff);
+        glass.setBackground(panel);
+        GradientDrawable primary=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{ice?0xff77ffff:0xffff7886,color,ice?0xff00bcd6:0xffd60036});
+        primary.setCornerRadius(dp(14));
+        primary.setStroke(dp(1),0x88ffffff);
+        load.setBackground(primary);
+        load.setTextColor(ice?0xff001624:Color.WHITE);
+        load.setTypeface(Typeface.DEFAULT_BOLD);
+        load.setTextSize(17);
+        state.setTextColor(Color.WHITE);
+        state.setShadowLayer(dp(5),0,0,color);
+        check.setTextColor(color);
+        exclude.setTextColor(Color.WHITE);
+        vpn.setButtonTintList(android.content.res.ColorStateList.valueOf(color));
+        hero.invalidate();
+        power.setContentDescription(running()?"قطع":"اتصال");
+        theme.setContentDescription(ice?"تم قرمز":"تم یخی");
         input.setEnabled(!running());
         vpn.setEnabled(!running());
-        skip.setEnabled(!running());
-        power.setContentDescription(running()?"قطع":"اتصال");
+        load.setEnabled(!running());
+        exclude.setEnabled(!running() && vpn.isChecked());
+        exclude.setAlpha(exclude.isEnabled()?1f:.4f);
+    }
+    Button action(String name){
+        Button b=new Button(this);
+        b.setAllCaps(false);
+        b.setText(name);
+        b.setTextSize(14);
+        b.setBackgroundResource(android.R.drawable.list_selector_background);
+        b.setMinWidth(0);
+        b.setPadding(0,0,0,0);
+        return b;
     }
     public void onCreate(Bundle saved){
         super.onCreate(saved);
@@ -128,36 +133,55 @@ public class Mobile extends Activity {
         body=new LinearLayout(this);
         body.setOrientation(1);
         body.setGravity(Gravity.CENTER_HORIZONTAL);
-        body.setPadding(dp(28),dp(38),dp(28),dp(48));
+        scroll.setFillViewport(true);
+        scroll.setOnApplyWindowInsetsListener((v,i)->{
+            v.setPadding(0,i.getSystemWindowInsetTop(),0,i.getSystemWindowInsetBottom());
+            return i;
+        });
         scroll.addView(body);
         setContentView(scroll);
-        ImageView logo=new ImageView(this);
-        logo.setImageResource(com.soprnw.ice.R.drawable.dragon);
-        LinearLayout bar=new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        body.addView(bar,-1,-2);
-        bar.addView(logo,dp(46),dp(46));
-        title=new TextView(this);
-        title.setText("  VPN SOPR");
-        title.setTypeface(Typeface.create("sans-serif-black",Typeface.BOLD_ITALIC));
-        title.setTextSize(18);
-        bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        theme=new Button(this);
-        bar.addView(theme);
-        state=label("خاموش",18);
-        power=new Dial();
-        int diameter=Math.min(dp(344),getResources().getDisplayMetrics().widthPixels-dp(56));
-        body.addView(power,diameter,diameter);
-        label("Shadowsocks   ·   VLESS   ·   Trojan",16);
+        hero=new Hero();
+        body.addView(hero,-1,-2);
+        power=action("");
+        power.setBackground(null);
+        power.setOnTouchListener((v,e)->{hero.postInvalidateOnAnimation();return false;});
+        hero.addView(power);
+        theme=action("");
+        hero.addView(theme,new FrameLayout.LayoutParams(dp(72),dp(56),Gravity.RIGHT|Gravity.TOP));
+        state=label("خاموش",17);
+        state.setPadding(dp(6),0,dp(6),dp(12));
+        glass=new LinearLayout(this);
+        glass.setOrientation(1);
+        glass.setPadding(dp(15),dp(14),dp(15),dp(6));
+        LinearLayout.LayoutParams card=new LinearLayout.LayoutParams(-1,-2);
+        card.setMargins(dp(12),0,dp(12),dp(16));
+        body.addView(glass,card);
         input=new EditText(this);
         input.setHint("لینک سرور یا اشتراک HTTPS");
         input.setSingleLine();
         input.setInputType(129);
         input.setSaveEnabled(false);
-        body.addView(input,-1,-2);
-        Button load=new Button(this);
-        load.setText("دریافت اشتراک و انتخاب سرور");
-        body.addView(load);
+        LinearLayout field=new LinearLayout(this);
+        field.setBackground(tile(0x70030a14,0x557fb5ce));
+        input.setBackground(null);
+        input.setPadding(dp(12),0,dp(6),0);
+        input.setTextSize(15);
+        input.setHintTextColor(0xffc1cedc);
+        field.addView(input,new LinearLayout.LayoutParams(0,dp(50),1));
+        Button paste=action("▣");
+        paste.setContentDescription("جای‌گذاری");
+        paste.setTextSize(24);
+        paste.setOnClickListener(v->{
+            android.content.ClipboardManager cb=getSystemService(android.content.ClipboardManager.class);
+            android.content.ClipData clip=cb.getPrimaryClip();
+            if(!running() && clip!=null && clip.getItemCount()>0)input.setText(clip.getItemAt(0).getText());
+        });
+        field.addView(paste,dp(50),dp(50));
+        glass.addView(field);
+        load=action("انتخاب سرور     ‹");
+        LinearLayout.LayoutParams btn=new LinearLayout.LayoutParams(-1,dp(52));
+        btn.topMargin=dp(12);
+        glass.addView(load,btn);
         load.setOnClickListener(v->{
             if(running())return;
             String text=input.getText().toString().trim();
@@ -176,7 +200,7 @@ public class Mobile extends Activity {
                 finally{runOnUiThread(()->load.setEnabled(true));}
             }).start();
         });
-        Button check=new Button(this);
+        check=action("");
         check.setText("سنجش تأخیر TCP");
         check.setOnClickListener(v->{
             if(running())return;
@@ -184,24 +208,38 @@ public class Mobile extends Activity {
             check.setEnabled(false);
             new Thread(()->{
                 String result=Profiles.latency(line);
-                runOnUiThread(()->{check.setEnabled(true);if(!running())state.setText(result);});
+                runOnUiThread(()->{check.setEnabled(true);if(!running())check.setText(result);});
             }).start();
         });
-        body.addView(check);
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(check,new LinearLayout.LayoutParams(0,dp(50),1));
         vpn=new CheckBox(this);
-        vpn.setText("VPN   ·   IPv4 TCP + DNS");
-        vpn.setChecked(true);
-        body.addView(vpn);
+        vpn.setText("VPN");
+        row.addView(vpn);
+        glass.addView(row);
+        View divider=new View(this);
+        divider.setBackgroundColor(0x447cb8d0);
+        glass.addView(divider,-1,dp(1));
         skip=new EditText(this);
-        skip.setHint("استثناها   com.example.one,com.example.two");
-        skip.setSingleLine();
-        body.addView(skip,-1,-2);
-        TextView info=label("",14);
-        vpn.setOnCheckedChangeListener((v,on)->{
-            skip.setVisibility(on?0:8);
-            info.setText(on?"UDP و IPv6 عبور نمی‌کنند":"SOCKS5   ·   127.0.0.1:10808");
+        skip.setHint("com.example.one,com.example.two");
+        exclude=action("مدیریت استثناهای تونل");
+        exclude.setOnClickListener(v->{
+            EditText editor=new EditText(this);
+            editor.setText(skip.getText());
+            editor.setHint(skip.getHint());
+            new android.app.AlertDialog.Builder(this).setTitle("نام بسته‌ها را با کاما جدا کنید")
+                .setView(editor).setPositiveButton("ذخیره",(d,k)->skip.setText(editor.getText()))
+                .setNegativeButton("لغو",null).show();
         });
-        vpn.setChecked(false);
+        glass.addView(exclude,-1,dp(48));
+        TextView info=label("",13);
+        info.setPadding(0,0,0,dp(14));
+        info.setTextColor(0xffb5c5d5);
+        vpn.setOnCheckedChangeListener((v,on)->{
+            paint();
+            info.setText(on?"IPv4   •   TCP + DNS":"SOCKS5   •   127.0.0.1:10808");
+        });
         vpn.setChecked(true);
         theme.setOnClickListener(v->{accent=accent==0xff69e2ff?0xffff6179:0xff69e2ff;getPreferences(0).edit().putInt("accent",accent).apply();paint();});
         power.setOnClickListener(v->{
