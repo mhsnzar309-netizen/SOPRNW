@@ -1,0 +1,28 @@
+name: Frostline Native
+on:
+  push:
+    branches: [native-release, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - shell: bash
+        run: |
+          mkdir app classes
+          javac -encoding UTF-8 -d classes core/*.java windows/*.java
+          cp android/res/drawable-nodpi/dragon.png classes/
+          jar --create --file app/ice.jar --main-class ice.Desktop -C classes .
+          jpackage --type app-image --input app --main-jar ice.jar --name Frostline --add-modules java.desktop,jdk.crypto.ec
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Frostline-Windows
+          path: Frostline/
+          if-no-files-found: error
