@@ -51,12 +51,21 @@ public class Mobile extends Activity {
         return g;
     }
     class Dial extends Button {
+        Bitmap art=BitmapFactory.decodeResource(getResources(),com.soprnw.ice.R.drawable.aurora);
         Dial(){super(Mobile.this);setBackground(null);setStateListAnimator(null);}
         protected void onDraw(Canvas c){
             float r=getWidth()/2f;
             c.translate(r,getHeight()/2f);
             c.scale(r/100,r/100);
             Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+            if(accent!=0xff69e2ff)pen.setColorFilter(new ColorMatrixColorFilter(new float[]{
+                0,0,1,0,0, 0,.26f,0,0,0, .7f,0,.2f,0,0, 0,0,0,1,0}));
+            pen.setFilterBitmap(true);
+            c.drawBitmap(art,null,new RectF(-100,-100,100,100),pen);
+            pen.setColorFilter(null);
+            pen.setShader(new RadialGradient(0,0,100,new int[]{0,0,navy},new float[]{0,.74f,1},Shader.TileMode.CLAMP));
+            c.drawRect(-100,-100,100,100,pen);
+            c.scale(.44f,.44f);
             pen.setShader(new RadialGradient(0,0,100,new int[]{accent,accent&0x44ffffff,navy},new float[]{0,.65f,1},Shader.TileMode.CLAMP));
             c.drawCircle(0,0,100,pen);
             pen.setShader(null);
@@ -81,7 +90,7 @@ public class Mobile extends Activity {
     }
     void paint(){
         int glow=accent==0xff69e2ff?0xff113957:0xff491d36;
-        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{glow,navy,navy}));
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{navy,navy,glow}));
         for(int i=0;i<body.getChildCount();i++){
             View v=body.getChildAt(i);
             if(v==power || v==vpn)continue;
@@ -129,15 +138,16 @@ public class Mobile extends Activity {
         body.addView(bar,-1,-2);
         bar.addView(logo,dp(46),dp(46));
         title=new TextView(this);
-        title.setText("  FROSTLINE");
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setText("  VPN SOPR");
+        title.setTypeface(Typeface.create("sans-serif-black",Typeface.BOLD_ITALIC));
         title.setTextSize(18);
         bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         theme=new Button(this);
         bar.addView(theme);
         state=label("خاموش",18);
         power=new Dial();
-        body.addView(power,dp(200),dp(200));
+        int diameter=Math.min(dp(344),getResources().getDisplayMetrics().widthPixels-dp(56));
+        body.addView(power,diameter,diameter);
         label("Shadowsocks   ·   VLESS   ·   Trojan",16);
         input=new EditText(this);
         input.setHint("لینک سرور یا اشتراک HTTPS");
