@@ -1,6 +1,6 @@
 # Frostline • native preview
 
-[Android APK](https://github.com/mhsnzar309-netizen/SOPRNW/releases/download/ice-1.0-preview/Frostline.apk) · [Windows builds](https://github.com/mhsnzar309-netizen/SOPRNW/actions/workflows/native.yml?query=branch%3Anative-release)
+[Android APK](https://github.com/mhsnzar309-netizen/SOPRNW/releases/download/ice-1.1-preview/Frostline.apk) · [Windows builds](https://github.com/mhsnzar309-netizen/SOPRNW/actions/workflows/native.yml?query=branch%3Anative-release)
 
 Paste a single profile or an HTTPS subscription and choose a compatible server.
 Subscriptions accept plain or Base64 lines. The TCP timing control measures the server socket only.
