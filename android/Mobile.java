@@ -111,6 +111,7 @@ public class Mobile extends Activity {
     }
     public void onCreate(Bundle saved){
         super.onCreate(saved);
+        Relay.binary=getApplicationInfo().nativeLibraryDir+"/libxray.so";
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         accent=getPreferences(0).getInt("accent",accent);
         scroll=new ScrollView(this);

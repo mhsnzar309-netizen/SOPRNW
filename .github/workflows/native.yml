@@ -21,9 +21,10 @@ jobs:
           cp android/res/drawable-nodpi/dragon.png classes/
           jar --create --file app/ice.jar --main-class ice.Desktop -C classes .
           jpackage --type app-image --input app --main-jar ice.jar --name Frostline --add-modules java.desktop,jdk.crypto.ec
+          bash bundle.sh
       - shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           Compress-Archive -Path Frostline -DestinationPath Frostline-Windows.zip
-          gh release create ice-1.1-preview Frostline.apk Frostline-Windows.zip --target "${{ github.sha }}" --prerelease --title "Frostline Native 1.1 Preview" --notes "Android 8+ IPv4 TCP VPN with DNS. Windows SOCKS5 local proxy. Shadowsocks AES-GCM, VLESS TCP/TLS and Trojan TCP/TLS. Experimental, no device or live-server validation. See native-release for supported features."
+          gh release create ice-1.2-preview Frostline.apk Frostline-Windows.zip --target "${{ github.sha }}" --prerelease --title "Frostline Native 1.2 Preview" --notes "Android 8+ IPv4 TCP VPN with DNS. Windows SOCKS5 local proxy. Shadowsocks AES-GCM, VLESS TCP/TLS and Trojan TCP/TLS. Experimental, no device or live-server validation. See native-release for supported features."
