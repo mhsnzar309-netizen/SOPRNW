@@ -16,7 +16,7 @@ jobs:
     env:
       CHANNEL: prod
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
           distribution: zulu
@@ -56,21 +56,21 @@ jobs:
       # Publish one ABI-specific APK per artifact. APKs are already compressed, and keeping
       # the copies made by Fastforge or an all-ABI universal APK would multiply download size.
       - name: Upload Android arm64 APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frostline-android-arm64
           path: build/app/outputs/flutter-apk/*arm64-v8a*.apk
           if-no-files-found: error
           retention-days: 30
       - name: Upload Android armv7 APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frostline-android-armv7
           path: build/app/outputs/flutter-apk/*armeabi-v7a*.apk
           if-no-files-found: error
           retention-days: 30
       - name: Upload Android x86_64 APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frostline-android-x86_64
           path: build/app/outputs/flutter-apk/*x86_64*.apk
@@ -84,7 +84,7 @@ jobs:
     env:
       CHANNEL: prod
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-flutter
         with:
           platform: windows
@@ -96,7 +96,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath dist/frostline-windows-x64.zip -Force
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: frostline-windows-x64
           path: dist/frostline-windows-x64.zip
